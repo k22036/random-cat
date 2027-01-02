@@ -153,6 +153,7 @@ test("should reject an unsuccessful HTTP response even if its body contains an i
 
 test("should preserve the last successful image and allow a retry after a network failure", async ({
   page,
+  browserName,
   homePage,
   catApiMock,
   consoleErrors,
@@ -182,10 +183,14 @@ test("should preserve the last successful image and allow a retry after a networ
   await expect(homePage.errorMessage).not.toBeVisible();
   await expect(homePage.nextImageButton).toBeEnabled();
 
-  // Only ignore the console error belonging to this deliberately aborted request.
-  const unexpectedErrors = consoleErrors.filter(
-    ({ url, text }) =>
-      !(url === catApiUrl && failure && text.includes(failure.errorText)),
-  );
+  // Firefox reports the aborted cross-origin request as a CORS error without a location.
+  const firefoxAbortError = `[JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at ${catApiUrl}. (Reason: CORS request did not succeed). Status code: (null)."]`;
+  const unexpectedErrors = consoleErrors.filter(({ url, text }) => {
+    if (!failure) return true;
+    const networkError = url === catApiUrl && text.includes(failure.errorText);
+    const firefoxCorsError =
+      browserName === "firefox" && url === "" && text === firefoxAbortError;
+    return !(networkError || firefoxCorsError);
+  });
   expect(unexpectedErrors).toEqual([]);
 });
