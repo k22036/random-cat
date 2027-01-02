@@ -30,7 +30,12 @@ const IndexPage: NextPage<Props> = ({ initialImageUrl }) => {
 
   return (
     <div className={styles.page}>
-      <button type="button" onClick={fetchNewImage} className={styles.button}>
+      <button
+        type="button"
+        onClick={fetchNewImage}
+        disabled={loading}
+        className={styles.button}
+      >
         One more cat!
       </button>
       <div className={styles.frame}>
