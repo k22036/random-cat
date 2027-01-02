@@ -11,20 +11,18 @@ type Props = {
 // ページコンポーネント関数にpropsを受け取る引数を追加する
 const IndexPage: NextPage<Props> = ({ initialImageUrl }) => {
   const [clickedUrl, setClickedUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  const isLoading = status === "loading";
   const imageUrl = clickedUrl ?? initialImageUrl;
 
   const fetchNewImage = async () => {
-    setLoading(true);
-    setHasError(false);
+    setStatus("loading");
     try {
       const newImage = await fetchImage();
       setClickedUrl(newImage.url);
+      setStatus("idle");
     } catch {
-      setHasError(true);
-    } finally {
-      setLoading(false);
+      setStatus("error");
     }
   };
 
@@ -33,13 +31,13 @@ const IndexPage: NextPage<Props> = ({ initialImageUrl }) => {
       <button
         type="button"
         onClick={fetchNewImage}
-        disabled={loading}
+        disabled={isLoading}
         className={styles.button}
       >
         One more cat!
       </button>
       <div className={styles.frame}>
-        {loading || (
+        {isLoading || (
           <Image
             src={imageUrl}
             priority
@@ -50,7 +48,7 @@ const IndexPage: NextPage<Props> = ({ initialImageUrl }) => {
           />
         )}
       </div>
-      {hasError && (
+      {status === "error" && (
         <p role="alert">Unable to load a new cat. Please try again.</p>
       )}
     </div>
