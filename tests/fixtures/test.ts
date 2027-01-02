@@ -8,6 +8,7 @@ import { nextImageUrl } from "./catImages";
 
 type Fixtures = {
   homePage: HomePage;
+  catApiMock: undefined;
   consoleErrors: string[];
 };
 
@@ -15,20 +16,26 @@ const catApiUrl = "https://api.thecatapi.com/v1/images/search";
 
 export const test = base.extend<Fixtures>({
   homePage: async ({ page }, use) => {
-    // Initial SSR uses the local server; client requests use a separate fixture.
-    const respondWithNextImage = (route: Route) =>
-      route.fulfill({
-        json: [{ url: nextImageUrl }],
-        headers: { "Access-Control-Allow-Origin": "*" },
-      });
-
-    await page.route(catApiUrl, respondWithNextImage);
-    try {
-      await use(new HomePage(page));
-    } finally {
-      await page.unroute(catApiUrl, respondWithNextImage);
-    }
+    await use(new HomePage(page));
   },
+  catApiMock: [
+    async ({ page }, use) => {
+      // Initial SSR uses the local server; client requests use a separate fixture.
+      const respondWithNextImage = (route: Route) =>
+        route.fulfill({
+          json: [{ url: nextImageUrl }],
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+
+      await page.route(catApiUrl, respondWithNextImage);
+      try {
+        await use(undefined);
+      } finally {
+        await page.unroute(catApiUrl, respondWithNextImage);
+      }
+    },
+    { auto: true },
+  ],
   consoleErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];
