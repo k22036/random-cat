@@ -11,14 +11,21 @@ type Props = {
 // ページコンポーネント関数にpropsを受け取る引数を追加する
 const IndexPage: NextPage<Props> = ({ initialImageUrl }) => {
   const [clickedUrl, setClickedUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false); // 初期状態はfalseにしておく
+  const [loading, setLoading] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const imageUrl = clickedUrl ?? initialImageUrl;
 
   const fetchNewImage = async () => {
     setLoading(true);
-    const newImage = await fetchImage();
-    setClickedUrl(newImage.url);
-    setLoading(false);
+    setHasError(false);
+    try {
+      const newImage = await fetchImage();
+      setClickedUrl(newImage.url);
+    } catch {
+      setHasError(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -38,6 +45,9 @@ const IndexPage: NextPage<Props> = ({ initialImageUrl }) => {
           />
         )}
       </div>
+      {hasError && (
+        <p role="alert">Unable to load a new cat. Please try again.</p>
+      )}
     </div>
   );
 };

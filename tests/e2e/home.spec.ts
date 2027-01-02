@@ -30,4 +30,27 @@ test.describe("Home Tests", () => {
 
     await expectImageLoaded(homePage, nextImageUrl);
   });
+
+  test("should restore the previous image after a failed request and allow a retry", async ({
+    homePage,
+    catApiMock,
+  }) => {
+    await homePage.goto();
+    await expectImageLoaded(homePage, initialImageUrl);
+    await expect(homePage.errorMessage).not.toBeVisible();
+
+    catApiMock.respondOnce({
+      body: "not JSON",
+      contentType: "application/json",
+    });
+    await homePage.requestNextImage();
+
+    await expect(homePage.errorMessage).toBeVisible();
+    await expectImageLoaded(homePage, initialImageUrl);
+
+    await homePage.requestNextImage();
+
+    await expectImageLoaded(homePage, nextImageUrl);
+    await expect(homePage.errorMessage).not.toBeVisible();
+  });
 });

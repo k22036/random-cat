@@ -6,9 +6,15 @@ import {
 import { HomePage } from "../pages/HomePage";
 import { nextImageUrl } from "./catImages";
 
+type MockResponse = NonNullable<Parameters<Route["fulfill"]>[0]>;
+
+type CatApiMock = {
+  respondOnce: (response: MockResponse) => void;
+};
+
 type Fixtures = {
   homePage: HomePage;
-  catApiMock: undefined;
+  catApiMock: CatApiMock;
   consoleErrors: string[];
 };
 
@@ -21,15 +27,24 @@ export const test = base.extend<Fixtures>({
   catApiMock: [
     async ({ page }, use) => {
       // Initial SSR uses the local server; client requests use a separate fixture.
-      const respondWithNextImage = (route: Route) =>
-        route.fulfill({
-          json: [{ url: nextImageUrl }],
-          headers: { "Access-Control-Allow-Origin": "*" },
+      let nextResponse: MockResponse | undefined;
+      const respondWithNextImage = (route: Route) => {
+        const response = nextResponse ?? { json: [{ url: nextImageUrl }] };
+        nextResponse = undefined;
+
+        return route.fulfill({
+          ...response,
+          headers: { ...response.headers, "Access-Control-Allow-Origin": "*" },
         });
+      };
 
       await page.route(catApiUrl, respondWithNextImage);
       try {
-        await use(undefined);
+        await use({
+          respondOnce(response) {
+            nextResponse = response;
+          },
+        });
       } finally {
         await page.unroute(catApiUrl, respondWithNextImage);
       }
