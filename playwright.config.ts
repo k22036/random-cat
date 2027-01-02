@@ -54,9 +54,19 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: "bun dev",
-    url: "http://localhost:3000",
-    reuseExistingServer: true,
-  },
+  webServer: [
+    {
+      command: "bun tests/fixtures/catApi.ts",
+      url: "http://127.0.0.1:3101/v1/images/search",
+      reuseExistingServer: false,
+    },
+    {
+      command: "bun dev",
+      url: "http://localhost:3000",
+      env: {
+        CAT_API_URL: "http://127.0.0.1:3101/v1/images/search",
+      },
+      reuseExistingServer: false,
+    },
+  ],
 });

@@ -1,6 +1,6 @@
 import type { GetServerSideProps, NextPage } from "next";
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import styles from "./index.module.css";
 
 // getServerSidePropsから渡されるpropsの型
@@ -10,14 +10,14 @@ type Props = {
 
 // ページコンポーネント関数にpropsを受け取る引数を追加する
 const IndexPage: NextPage<Props> = ({ initialImageUrl }) => {
-  const clickedUrl = useRef<string | null>(null);
+  const [clickedUrl, setClickedUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false); // 初期状態はfalseにしておく
-  const imageUrl = clickedUrl.current ?? initialImageUrl;
+  const imageUrl = clickedUrl ?? initialImageUrl;
 
   const fetchNewImage = async () => {
     setLoading(true);
     const newImage = await fetchImage();
-    clickedUrl.current = newImage.url;
+    setClickedUrl(newImage.url);
     setLoading(false);
   };
 
@@ -45,7 +45,7 @@ export default IndexPage;
 
 // サーバーサイドで実行する処理
 export const getServerSideProps: GetServerSideProps<Props> = async () => {
-  const image = await fetchImage();
+  const image = await fetchImage(process.env.CAT_API_URL);
   return {
     props: {
       initialImageUrl: image.url,
@@ -56,8 +56,10 @@ export const getServerSideProps: GetServerSideProps<Props> = async () => {
 type CatImage = {
   url: string;
 };
-const fetchImage = async (): Promise<CatImage> => {
-  const res = await fetch("https://api.thecatapi.com/v1/images/search");
+const fetchImage = async (
+  endpoint = "https://api.thecatapi.com/v1/images/search",
+): Promise<CatImage> => {
+  const res = await fetch(endpoint);
   const images = await res.json();
   return images[0];
 };

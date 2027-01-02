@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { initialImageUrl, nextImageUrl } from "../fixtures/catImages";
 
 test.beforeEach(async ({ page }) => {
   const consoleErrors: string[] = [];
@@ -12,8 +13,15 @@ test.beforeEach(async ({ page }) => {
     }
   });
 
+  // Initial SSR uses the local server; client requests use a separate fixture.
+  await page.route("https://api.thecatapi.com/v1/images/search", (route) =>
+    route.fulfill({
+      json: [{ url: nextImageUrl }],
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
+
   await page.goto("/");
-  await page.waitForLoadState("load");
 
   // ページ読み込み後にまとめてアサートする
   expect(
@@ -33,40 +41,26 @@ test.afterEach(async ({ page }, testInfo) => {
 });
 
 test.describe("Home Tests", () => {
-  const checkImage = async (page: Page): Promise<string> => {
-    // alt属性で対象の画像を特定
-    const img = page.locator('img[alt="A random cat"]');
+  const expectImageLoaded = async (page: Page, src: string) => {
+    const img = page.getByRole("img", { name: "A random cat" });
     await expect(img).toBeVisible();
-    await expect(img).toHaveAttribute("src", /.+/);
-    const src = await img.getAttribute("src");
-    if (!src) {
-      throw new Error("Image src attribute is missing");
-    }
-
-    // 画像のロード完了を待つ
-    await expect(img).toHaveJSProperty("complete", true);
-    const isLoaded = await img.evaluate(
-      (el: HTMLImageElement) => el.naturalWidth > 0,
-    );
-    expect(isLoaded).toBe(true);
-
-    return src;
-  };
-
-  const clickButton = async (page: Page) => {
-    const button = page.getByRole("button", { name: "One more cat" });
-    await expect(button).toBeVisible();
-    await button.click();
+    await expect(img).toHaveAttribute("src", src);
+    await expect
+      .poll(() =>
+        img.evaluate(
+          (el: HTMLImageElement) => el.complete && el.naturalWidth > 0,
+        ),
+      )
+      .toBe(true);
   };
 
   test("should render image on home page", async ({ page }) => {
-    await checkImage(page);
+    await expectImageLoaded(page, initialImageUrl);
   });
 
   test("should change image on home page", async ({ page }) => {
-    const src1 = await checkImage(page);
-    await clickButton(page);
-    const src2 = await checkImage(page);
-    expect(src1).not.toBe(src2);
+    await expectImageLoaded(page, initialImageUrl);
+    await page.getByRole("button", { name: "One more cat!" }).click();
+    await expectImageLoaded(page, nextImageUrl);
   });
 });

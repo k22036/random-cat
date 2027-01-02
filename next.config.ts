@@ -46,6 +46,11 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "*.tumblr.com",
       },
+      {
+        protocol: "https",
+        hostname: "s3.us-west-2.amazonaws.com",
+        pathname: "/cdn2.thecatapi.com/images/**",
+      },
     ],
   },
 };
