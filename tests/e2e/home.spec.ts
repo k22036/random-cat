@@ -59,12 +59,14 @@ test.describe("Home Tests", () => {
     expect(catApiMock.requestCount).toBe(1);
   });
 
-  test("should restore the previous image after a failed request and allow a retry", async ({
+  test("should preserve the last successfully loaded image and clear the error during a retry", async ({
     homePage,
     catApiMock,
   }) => {
     await homePage.goto();
     await expectImageLoaded(homePage, initialImageUrl);
+    await homePage.requestNextImage();
+    await expectImageLoaded(homePage, nextImageUrl);
     await expect(homePage.errorMessage).not.toBeVisible();
 
     catApiMock.respondOnce({
@@ -74,12 +76,23 @@ test.describe("Home Tests", () => {
     await homePage.requestNextImage();
 
     await expect(homePage.errorMessage).toBeVisible();
-    await expectImageLoaded(homePage, initialImageUrl);
-
-    await homePage.requestNextImage();
-
     await expectImageLoaded(homePage, nextImageUrl);
+    await expect(homePage.nextImageButton).toBeEnabled();
+
+    const { promise, resolve } = Promise.withResolvers<void>();
+    catApiMock.respondOnce({ json: [{ url: initialImageUrl }] }, promise);
+    try {
+      await homePage.requestNextImage();
+      await expect.poll(() => catApiMock.requestCount).toBe(3);
+      await expect(homePage.errorMessage).not.toBeVisible();
+      await expect(homePage.nextImageButton).toBeDisabled();
+    } finally {
+      resolve();
+    }
+
+    await expectImageLoaded(homePage, initialImageUrl);
     await expect(homePage.errorMessage).not.toBeVisible();
+    await expect(homePage.nextImageButton).toBeEnabled();
   });
 
   for (const { description, json } of [
