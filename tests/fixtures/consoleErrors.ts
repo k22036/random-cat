@@ -59,9 +59,10 @@ export const monitorConsoleErrors = async (
 
   const onConsole = (message: ConsoleMessage) => {
     if (message.type() !== "error") return;
+    const text = message.text();
     // Next.js開発サーバー固有のMIMEタイプ警告は除外する
-    if (message.text().includes("_clientMiddlewareManifest")) return;
-    errors.push({ text: message.text(), url: message.location().url });
+    if (text.includes("_clientMiddlewareManifest")) return;
+    errors.push({ text, url: message.location().url });
   };
 
   page.on("console", onConsole);
