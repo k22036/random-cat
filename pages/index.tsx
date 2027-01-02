@@ -70,6 +70,21 @@ const fetchImage = async (
   endpoint = "https://api.thecatapi.com/v1/images/search",
 ): Promise<CatImage> => {
   const res = await fetch(endpoint);
-  const images = await res.json();
-  return images[0];
+  if (!res.ok) {
+    throw new Error(`The Cat API returned HTTP ${res.status}`);
+  }
+
+  const images: unknown = await res.json();
+  const image: unknown = Array.isArray(images) ? images[0] : undefined;
+  if (
+    typeof image !== "object" ||
+    image === null ||
+    !("url" in image) ||
+    typeof image.url !== "string" ||
+    !URL.canParse(image.url)
+  ) {
+    throw new Error("The Cat API did not return an image URL");
+  }
+
+  return { url: image.url };
 };

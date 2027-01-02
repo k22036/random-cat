@@ -12,13 +12,18 @@ type CatApiMock = {
   respondOnce: (response: MockResponse) => void;
 };
 
+type BrowserConsoleError = {
+  text: string;
+  url: string;
+};
+
 type Fixtures = {
   homePage: HomePage;
   catApiMock: CatApiMock;
-  consoleErrors: string[];
+  consoleErrors: BrowserConsoleError[];
 };
 
-const catApiUrl = "https://api.thecatapi.com/v1/images/search";
+export const catApiUrl = "https://api.thecatapi.com/v1/images/search";
 
 export const test = base.extend<Fixtures>({
   homePage: async ({ page }, use) => {
@@ -53,12 +58,12 @@ export const test = base.extend<Fixtures>({
   ],
   consoleErrors: [
     async ({ page }, use) => {
-      const errors: string[] = [];
+      const errors: BrowserConsoleError[] = [];
       const onConsole = (message: ConsoleMessage) => {
         if (message.type() !== "error") return;
         // Next.js開発サーバー固有のMIMEタイプ警告は除外する
         if (message.text().includes("_clientMiddlewareManifest")) return;
-        errors.push(message.text());
+        errors.push({ text: message.text(), url: message.location().url });
       };
 
       page.on("console", onConsole);
