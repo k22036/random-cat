@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 export class HomePage {
   readonly image: Locator;
   readonly errorMessage: Locator;
-  private readonly nextImageButton: Locator;
+  readonly nextImageButton: Locator;
 
   constructor(private readonly page: Page) {
     this.image = page.getByRole("img", { name: "A random cat" });

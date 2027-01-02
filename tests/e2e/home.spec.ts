@@ -31,6 +31,34 @@ test.describe("Home Tests", () => {
     await expectImageLoaded(homePage, nextImageUrl);
   });
 
+  test("should prevent another request while an image request is in progress", async ({
+    homePage,
+    catApiMock,
+  }) => {
+    await homePage.goto();
+    await expectImageLoaded(homePage, initialImageUrl);
+
+    const { promise, resolve } = Promise.withResolvers<void>();
+    catApiMock.respondOnce({ json: [{ url: nextImageUrl }] }, promise);
+
+    try {
+      await homePage.requestNextImage();
+      await expect.poll(() => catApiMock.requestCount).toBe(1);
+      await expect(homePage.nextImageButton).toBeDisabled();
+      await expect(homePage.image).not.toBeVisible();
+
+      // Attempt a user click without waiting for the disabled button to become enabled.
+      await homePage.nextImageButton.click({ force: true });
+      await expect(homePage.nextImageButton).toBeDisabled();
+    } finally {
+      resolve();
+    }
+
+    await expectImageLoaded(homePage, nextImageUrl);
+    await expect(homePage.nextImageButton).toBeEnabled();
+    expect(catApiMock.requestCount).toBe(1);
+  });
+
   test("should restore the previous image after a failed request and allow a retry", async ({
     homePage,
     catApiMock,

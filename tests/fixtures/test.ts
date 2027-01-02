@@ -9,7 +9,8 @@ import { nextImageUrl } from "./catImages";
 type MockResponse = NonNullable<Parameters<Route["fulfill"]>[0]>;
 
 type CatApiMock = {
-  respondOnce: (response: MockResponse) => void;
+  readonly requestCount: number;
+  respondOnce: (response: MockResponse, waitUntil?: Promise<void>) => void;
 };
 
 type BrowserConsoleError = {
@@ -32,12 +33,18 @@ export const test = base.extend<Fixtures>({
   catApiMock: [
     async ({ page }, use) => {
       // Initial SSR uses the local server; client requests use a separate fixture.
-      let nextResponse: MockResponse | undefined;
-      const respondWithNextImage = (route: Route) => {
-        const response = nextResponse ?? { json: [{ url: nextImageUrl }] };
+      let requestCount = 0;
+      let nextResponse:
+        | { response: MockResponse; waitUntil?: Promise<void> }
+        | undefined;
+      const respondWithNextImage = async (route: Route) => {
+        requestCount += 1;
+        const pending = nextResponse;
         nextResponse = undefined;
+        const response = pending?.response ?? { json: [{ url: nextImageUrl }] };
+        await pending?.waitUntil;
 
-        return route.fulfill({
+        await route.fulfill({
           ...response,
           headers: { ...response.headers, "Access-Control-Allow-Origin": "*" },
         });
@@ -46,8 +53,11 @@ export const test = base.extend<Fixtures>({
       await page.route(catApiUrl, respondWithNextImage);
       try {
         await use({
-          respondOnce(response) {
-            nextResponse = response;
+          get requestCount() {
+            return requestCount;
+          },
+          respondOnce(response, waitUntil) {
+            nextResponse = { response, waitUntil };
           },
         });
       } finally {
