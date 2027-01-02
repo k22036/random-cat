@@ -24,6 +24,32 @@ type ConsoleErrorContext = { page: Page } & Pick<
   "browserName"
 >;
 
+const createHttpErrorMatcher = (response: Response): ExpectedError => {
+  const responseUrl = response.url();
+  const statusPattern = new RegExp(`\\b${response.status()}\\b`);
+  return ({ url, text }) => url === responseUrl && statusPattern.test(text);
+};
+
+const createNetworkErrorMatcher = (
+  request: Request,
+  browserName: PlaywrightWorkerOptions["browserName"],
+): ExpectedError => {
+  const failure = request.failure();
+  if (!failure) {
+    throw new Error("The request did not fail");
+  }
+
+  const requestUrl = request.url();
+  // Firefox reports the aborted cross-origin request as a CORS error without a location.
+  const firefoxAbortError = `[JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at ${requestUrl}. (Reason: CORS request did not succeed). Status code: (null)."]`;
+  return ({ url, text }) => {
+    const networkError = url === requestUrl && text.includes(failure.errorText);
+    const firefoxCorsError =
+      browserName === "firefox" && url === "" && text === firefoxAbortError;
+    return networkError || firefoxCorsError;
+  };
+};
+
 export const monitorConsoleErrors = async (
   { page, browserName }: ConsoleErrorContext,
   use: (monitor: ConsoleErrorMonitor) => Promise<void>,
@@ -42,30 +68,10 @@ export const monitorConsoleErrors = async (
   try {
     await use({
       allowHttpError(response) {
-        const responseUrl = response.url();
-        const statusPattern = new RegExp(`\\b${response.status()}\\b`);
-        expectedErrors.push(
-          ({ url, text }) => url === responseUrl && statusPattern.test(text),
-        );
+        expectedErrors.push(createHttpErrorMatcher(response));
       },
       allowNetworkError(request) {
-        const failure = request.failure();
-        if (!failure) {
-          throw new Error("The request did not fail");
-        }
-
-        const requestUrl = request.url();
-        // Firefox reports the aborted cross-origin request as a CORS error without a location.
-        const firefoxAbortError = `[JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at ${requestUrl}. (Reason: CORS request did not succeed). Status code: (null)."]`;
-        expectedErrors.push(({ url, text }) => {
-          const networkError =
-            url === requestUrl && text.includes(failure.errorText);
-          const firefoxCorsError =
-            browserName === "firefox" &&
-            url === "" &&
-            text === firefoxAbortError;
-          return networkError || firefoxCorsError;
-        });
+        expectedErrors.push(createNetworkErrorMatcher(request, browserName));
       },
     });
   } finally {
