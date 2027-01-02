@@ -9,13 +9,6 @@ const expectImageLoaded = async (homePage: HomePage, src: string) => {
 };
 
 test.describe("Home Tests", () => {
-  test.afterEach(({ consoleErrors }) => {
-    expect(
-      consoleErrors,
-      `予期しないconsole.errorが発生しました:\n${consoleErrors.map(({ text }) => text).join("\n")}`,
-    ).toHaveLength(0);
-  });
-
   test("should render image on home page", async ({ homePage }) => {
     await homePage.goto();
 
@@ -135,6 +128,7 @@ test("should reject an unsuccessful HTTP response even if its body contains an i
     homePage.requestNextImage(),
   ]);
   expect(response.status()).toBe(503);
+  consoleErrors.allowHttpError(response);
 
   await expect(homePage.errorMessage).toBeVisible();
   await expectImageLoaded(homePage, initialImageUrl);
@@ -142,18 +136,10 @@ test("should reject an unsuccessful HTTP response even if its body contains an i
   await homePage.requestNextImage();
   await expectImageLoaded(homePage, nextImageUrl);
   await expect(homePage.errorMessage).not.toBeVisible();
-
-  // The browser may log the deliberately mocked HTTP 503 response itself.
-  // All other console errors must still fail this test.
-  const unexpectedErrors = consoleErrors.filter(
-    ({ url, text }) => !(url === catApiUrl && /\b503\b/.test(text)),
-  );
-  expect(unexpectedErrors).toEqual([]);
 });
 
 test("should preserve the last successful image and allow a retry after a network failure", async ({
   page,
-  browserName,
   homePage,
   catApiMock,
   consoleErrors,
@@ -170,8 +156,8 @@ test("should preserve the last successful image and allow a retry after a networ
     }),
     homePage.requestNextImage(),
   ]);
-  const failure = failedRequest.failure();
-  expect(failure).not.toBeNull();
+  expect(failedRequest.failure()).not.toBeNull();
+  consoleErrors.allowNetworkError(failedRequest);
 
   await expect(homePage.errorMessage).toBeVisible();
   await expectImageLoaded(homePage, nextImageUrl);
@@ -182,15 +168,4 @@ test("should preserve the last successful image and allow a retry after a networ
   await expectImageLoaded(homePage, initialImageUrl);
   await expect(homePage.errorMessage).not.toBeVisible();
   await expect(homePage.nextImageButton).toBeEnabled();
-
-  // Firefox reports the aborted cross-origin request as a CORS error without a location.
-  const firefoxAbortError = `[JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at ${catApiUrl}. (Reason: CORS request did not succeed). Status code: (null)."]`;
-  const unexpectedErrors = consoleErrors.filter(({ url, text }) => {
-    if (!failure) return true;
-    const networkError = url === catApiUrl && text.includes(failure.errorText);
-    const firefoxCorsError =
-      browserName === "firefox" && url === "" && text === firefoxAbortError;
-    return !(networkError || firefoxCorsError);
-  });
-  expect(unexpectedErrors).toEqual([]);
 });
