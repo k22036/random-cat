@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@700&display=swap");
+@import "@fontsource/zen-maru-gothic/700.css";
 
 .page {
   display: flex;

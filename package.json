@@ -7,20 +7,21 @@
     "type-check": "tsc --noEmit",
     "lint": "biome check",
     "lint:fix": "biome check --write",
-    "test:e2e": "playwright test"
+    "test:e2e": "bunx --bun playwright test"
   },
   "dependencies": {
-    "next": "16.2.10",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "@fontsource/zen-maru-gothic": "6.0.1",
+    "next": "16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.61.1",
-    "@biomejs/biome": "2.5.1",
-    "@types/node": "^26.0.1",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "react-doctor": "^0.5.8",
-    "typescript": "^7.0.2"
+    "@playwright/test": "1.66.1",
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react-doctor": "^0.9.23",
+    "typescript": "^7.1.2"
   }
 }
