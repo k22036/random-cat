@@ -150,3 +150,42 @@ test("should reject an unsuccessful HTTP response even if its body contains an i
   );
   expect(unexpectedErrors).toEqual([]);
 });
+
+test("should preserve the last successful image and allow a retry after a network failure", async ({
+  page,
+  homePage,
+  catApiMock,
+  consoleErrors,
+}) => {
+  await homePage.goto();
+  await expectImageLoaded(homePage, initialImageUrl);
+  await homePage.requestNextImage();
+  await expectImageLoaded(homePage, nextImageUrl);
+
+  catApiMock.abortOnce();
+  const [failedRequest] = await Promise.all([
+    page.waitForEvent("requestfailed", {
+      predicate: (request) => request.url() === catApiUrl,
+    }),
+    homePage.requestNextImage(),
+  ]);
+  const failure = failedRequest.failure();
+  expect(failure).not.toBeNull();
+
+  await expect(homePage.errorMessage).toBeVisible();
+  await expectImageLoaded(homePage, nextImageUrl);
+  await expect(homePage.nextImageButton).toBeEnabled();
+
+  catApiMock.respondOnce({ json: [{ url: initialImageUrl }] });
+  await homePage.requestNextImage();
+  await expectImageLoaded(homePage, initialImageUrl);
+  await expect(homePage.errorMessage).not.toBeVisible();
+  await expect(homePage.nextImageButton).toBeEnabled();
+
+  // Only ignore the console error belonging to this deliberately aborted request.
+  const unexpectedErrors = consoleErrors.filter(
+    ({ url, text }) =>
+      !(url === catApiUrl && failure && text.includes(failure.errorText)),
+  );
+  expect(unexpectedErrors).toEqual([]);
+});

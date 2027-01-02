@@ -11,6 +11,7 @@ type MockResponse = NonNullable<Parameters<Route["fulfill"]>[0]>;
 type CatApiMock = {
   readonly requestCount: number;
   respondOnce: (response: MockResponse, waitUntil?: Promise<void>) => void;
+  abortOnce: () => void;
 };
 
 type BrowserConsoleError = {
@@ -34,20 +35,22 @@ export const test = base.extend<Fixtures>({
     async ({ page }, use) => {
       // Initial SSR uses the local server; client requests use a separate fixture.
       let requestCount = 0;
-      let nextResponse:
-        | { response: MockResponse; waitUntil?: Promise<void> }
-        | undefined;
-      const respondWithNextImage = async (route: Route) => {
-        requestCount += 1;
-        const pending = nextResponse;
-        nextResponse = undefined;
-        const response = pending?.response ?? { json: [{ url: nextImageUrl }] };
-        await pending?.waitUntil;
-
-        await route.fulfill({
+      let nextAction: ((route: Route) => Promise<void>) | undefined;
+      const fulfill = (route: Route, response: MockResponse) =>
+        route.fulfill({
           ...response,
           headers: { ...response.headers, "Access-Control-Allow-Origin": "*" },
         });
+
+      const respondWithNextImage = async (route: Route) => {
+        requestCount += 1;
+        const action = nextAction;
+        nextAction = undefined;
+        if (action) {
+          await action(route);
+        } else {
+          await fulfill(route, { json: [{ url: nextImageUrl }] });
+        }
       };
 
       await page.route(catApiUrl, respondWithNextImage);
@@ -57,7 +60,13 @@ export const test = base.extend<Fixtures>({
             return requestCount;
           },
           respondOnce(response, waitUntil) {
-            nextResponse = { response, waitUntil };
+            nextAction = async (route) => {
+              await waitUntil;
+              await fulfill(route, response);
+            };
+          },
+          abortOnce() {
+            nextAction = (route) => route.abort("failed");
           },
         });
       } finally {
