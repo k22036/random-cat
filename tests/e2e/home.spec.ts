@@ -1,72 +1,171 @@
-import { expect, type Page, test } from "@playwright/test";
+import { initialImageUrl, nextImageUrl } from "../fixtures/catImages";
+import { catApiUrl, expect, test } from "../fixtures/test";
+import type { HomePage } from "../pages/HomePage";
 
-test.beforeEach(async ({ page }) => {
-  const consoleErrors: string[] = [];
+const expectImageLoaded = async (homePage: HomePage, src: string) => {
+  await expect(homePage.image).toBeVisible();
+  await expect(homePage.image).toHaveAttribute("src", src);
+  await expect.poll(() => homePage.isImageLoaded()).toBe(true);
+};
 
-  // console.errorをキャッチして収集する
-  page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      // Next.js開発サーバー固有のMIMEタイプ警告は除外する
-      if (msg.text().includes("_clientMiddlewareManifest")) return;
-      consoleErrors.push(msg.text());
-    }
+test.describe("Home Tests", () => {
+  test("should render image on home page", async ({ homePage }) => {
+    await homePage.goto();
+
+    await expectImageLoaded(homePage, initialImageUrl);
   });
 
-  await page.goto("/");
-  await page.waitForLoadState("load");
+  test("should change image on home page", async ({ homePage }) => {
+    await homePage.goto();
+    await expectImageLoaded(homePage, initialImageUrl);
 
-  // ページ読み込み後にまとめてアサートする
-  expect(
-    consoleErrors,
-    `予期しないconsole.errorが発生しました:\n${consoleErrors.join("\n")}`,
-  ).toHaveLength(0);
-});
+    await homePage.requestNextImage();
 
-test.afterEach(async ({ page }, testInfo) => {
-  if (testInfo.status !== testInfo.expectedStatus) {
-    const screenshot = await page.screenshot({ fullPage: true });
-    await testInfo.attach("screenshot", {
-      body: screenshot,
-      contentType: "image/png",
+    await expectImageLoaded(homePage, nextImageUrl);
+  });
+
+  test("should prevent another request while an image request is in progress", async ({
+    homePage,
+    catApiMock,
+  }) => {
+    await homePage.goto();
+    await expectImageLoaded(homePage, initialImageUrl);
+
+    const { promise, resolve } = Promise.withResolvers<void>();
+    catApiMock.respondOnce({ json: [{ url: nextImageUrl }] }, promise);
+
+    try {
+      await homePage.requestNextImage();
+      await expect.poll(() => catApiMock.requestCount).toBe(1);
+      await expect(homePage.nextImageButton).toBeDisabled();
+      await expect(homePage.image).not.toBeVisible();
+
+      // Attempt a user click without waiting for the disabled button to become enabled.
+      await homePage.nextImageButton.click({ force: true });
+      await expect(homePage.nextImageButton).toBeDisabled();
+    } finally {
+      resolve();
+    }
+
+    await expectImageLoaded(homePage, nextImageUrl);
+    await expect(homePage.nextImageButton).toBeEnabled();
+    expect(catApiMock.requestCount).toBe(1);
+  });
+
+  test("should preserve the last successfully loaded image and clear the error during a retry", async ({
+    homePage,
+    catApiMock,
+  }) => {
+    await homePage.goto();
+    await expectImageLoaded(homePage, initialImageUrl);
+    await homePage.requestNextImage();
+    await expectImageLoaded(homePage, nextImageUrl);
+    await expect(homePage.errorMessage).not.toBeVisible();
+
+    catApiMock.respondOnce({
+      body: "not JSON",
+      contentType: "application/json",
+    });
+    await homePage.requestNextImage();
+
+    await expect(homePage.errorMessage).toBeVisible();
+    await expectImageLoaded(homePage, nextImageUrl);
+    await expect(homePage.nextImageButton).toBeEnabled();
+
+    const { promise, resolve } = Promise.withResolvers<void>();
+    catApiMock.respondOnce({ json: [{ url: initialImageUrl }] }, promise);
+    try {
+      await homePage.requestNextImage();
+      await expect.poll(() => catApiMock.requestCount).toBe(3);
+      await expect(homePage.errorMessage).not.toBeVisible();
+      await expect(homePage.nextImageButton).toBeDisabled();
+    } finally {
+      resolve();
+    }
+
+    await expectImageLoaded(homePage, initialImageUrl);
+    await expect(homePage.errorMessage).not.toBeVisible();
+    await expect(homePage.nextImageButton).toBeEnabled();
+  });
+
+  for (const { description, json } of [
+    { description: "an empty array", json: [] },
+    { description: "a non-array response", json: { message: "no images" } },
+    { description: "an empty image URL field", json: [{ url: "" }] },
+    { description: "an invalid image URL", json: [{ url: "not a URL" }] },
+  ]) {
+    test(`should keep the previous image when the API returns ${description}`, async ({
+      homePage,
+      catApiMock,
+    }) => {
+      await homePage.goto();
+      await expectImageLoaded(homePage, initialImageUrl);
+
+      catApiMock.respondOnce({ json });
+      await homePage.requestNextImage();
+
+      await expect(homePage.errorMessage).toBeVisible();
+      await expectImageLoaded(homePage, initialImageUrl);
     });
   }
 });
 
-test.describe("Home Tests", () => {
-  const checkImage = async (page: Page): Promise<string> => {
-    // alt属性で対象の画像を特定
-    const img = page.locator('img[alt="A random cat"]');
-    await expect(img).toBeVisible();
-    await expect(img).toHaveAttribute("src", /.+/);
-    const src = await img.getAttribute("src");
-    if (!src) {
-      throw new Error("Image src attribute is missing");
-    }
+test("should reject an unsuccessful HTTP response even if its body contains an image", async ({
+  page,
+  homePage,
+  catApiMock,
+  consoleErrors,
+}) => {
+  await homePage.goto();
+  await expectImageLoaded(homePage, initialImageUrl);
 
-    // 画像のロード完了を待つ
-    await expect(img).toHaveJSProperty("complete", true);
-    const isLoaded = await img.evaluate(
-      (el: HTMLImageElement) => el.naturalWidth > 0,
-    );
-    expect(isLoaded).toBe(true);
-
-    return src;
-  };
-
-  const clickButton = async (page: Page) => {
-    const button = page.getByRole("button", { name: "One more cat" });
-    await expect(button).toBeVisible();
-    await button.click();
-  };
-
-  test("should render image on home page", async ({ page }) => {
-    await checkImage(page);
+  catApiMock.respondOnce({
+    status: 503,
+    json: [{ url: nextImageUrl }],
   });
+  const [response] = await Promise.all([
+    page.waitForResponse(catApiUrl),
+    homePage.requestNextImage(),
+  ]);
+  expect(response.status()).toBe(503);
+  consoleErrors.allowHttpError(response);
 
-  test("should change image on home page", async ({ page }) => {
-    const src1 = await checkImage(page);
-    await clickButton(page);
-    const src2 = await checkImage(page);
-    expect(src1).not.toBe(src2);
-  });
+  await expect(homePage.errorMessage).toBeVisible();
+  await expectImageLoaded(homePage, initialImageUrl);
+
+  await homePage.requestNextImage();
+  await expectImageLoaded(homePage, nextImageUrl);
+  await expect(homePage.errorMessage).not.toBeVisible();
+});
+
+test("should preserve the last successful image and allow a retry after a network failure", async ({
+  page,
+  homePage,
+  catApiMock,
+  consoleErrors,
+}) => {
+  await homePage.goto();
+  await expectImageLoaded(homePage, initialImageUrl);
+  await homePage.requestNextImage();
+  await expectImageLoaded(homePage, nextImageUrl);
+
+  catApiMock.abortOnce();
+  const [failedRequest] = await Promise.all([
+    page.waitForEvent("requestfailed", {
+      predicate: (request) => request.url() === catApiUrl,
+    }),
+    homePage.requestNextImage(),
+  ]);
+  expect(failedRequest.failure()).not.toBeNull();
+  consoleErrors.allowNetworkError(failedRequest);
+
+  await expect(homePage.errorMessage).toBeVisible();
+  await expectImageLoaded(homePage, nextImageUrl);
+  await expect(homePage.nextImageButton).toBeEnabled();
+
+  catApiMock.respondOnce({ json: [{ url: initialImageUrl }] });
+  await homePage.requestNextImage();
+  await expectImageLoaded(homePage, initialImageUrl);
+  await expect(homePage.errorMessage).not.toBeVisible();
+  await expect(homePage.nextImageButton).toBeEnabled();
 });

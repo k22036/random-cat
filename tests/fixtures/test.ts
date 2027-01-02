@@ -1,0 +1,76 @@
+import { test as base, type Route } from "@playwright/test";
+import { HomePage } from "../pages/HomePage";
+import { nextImageUrl } from "./catImages";
+import {
+  type ConsoleErrorMonitor,
+  monitorConsoleErrors,
+} from "./consoleErrors";
+
+type MockResponse = NonNullable<Parameters<Route["fulfill"]>[0]>;
+
+type CatApiMock = {
+  readonly requestCount: number;
+  respondOnce: (response: MockResponse, waitUntil?: Promise<void>) => void;
+  abortOnce: () => void;
+};
+
+type Fixtures = {
+  homePage: HomePage;
+  catApiMock: CatApiMock;
+  consoleErrors: ConsoleErrorMonitor;
+};
+
+export const catApiUrl = "https://api.thecatapi.com/v1/images/search";
+
+export const test = base.extend<Fixtures>({
+  homePage: async ({ page }, use) => {
+    await use(new HomePage(page));
+  },
+  catApiMock: [
+    async ({ page }, use) => {
+      // Initial SSR uses the local server; client requests use a separate fixture.
+      let requestCount = 0;
+      let nextAction: ((route: Route) => Promise<void>) | undefined;
+      const fulfill = (route: Route, response: MockResponse) =>
+        route.fulfill({
+          ...response,
+          headers: { ...response.headers, "Access-Control-Allow-Origin": "*" },
+        });
+
+      const respondWithNextImage = async (route: Route) => {
+        requestCount += 1;
+        const action = nextAction;
+        nextAction = undefined;
+        if (action) {
+          await action(route);
+        } else {
+          await fulfill(route, { json: [{ url: nextImageUrl }] });
+        }
+      };
+
+      await page.route(catApiUrl, respondWithNextImage);
+      try {
+        await use({
+          get requestCount() {
+            return requestCount;
+          },
+          respondOnce(response, waitUntil) {
+            nextAction = async (route) => {
+              await waitUntil;
+              await fulfill(route, response);
+            };
+          },
+          abortOnce() {
+            nextAction = (route) => route.abort("failed");
+          },
+        });
+      } finally {
+        await page.unroute(catApiUrl, respondWithNextImage);
+      }
+    },
+    { auto: true },
+  ],
+  consoleErrors: [monitorConsoleErrors, { auto: true }],
+});
+
+export { expect } from "@playwright/test";

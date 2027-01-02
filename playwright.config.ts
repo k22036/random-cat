@@ -12,7 +12,7 @@ import { defineConfig, devices } from "@playwright/test";
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
-  testDir: "./tests",
+  testDir: "./tests/e2e",
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -34,6 +34,7 @@ export default defineConfig({
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: "on-first-retry",
+    screenshot: { mode: "only-on-failure", fullPage: true },
   },
 
   /* Configure projects for major browsers */
@@ -54,9 +55,19 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: "bun dev",
-    url: "http://localhost:3000",
-    reuseExistingServer: true,
-  },
+  webServer: [
+    {
+      command: "bun tests/fixtures/catApi.ts",
+      url: "http://127.0.0.1:3101/v1/images/search",
+      reuseExistingServer: false,
+    },
+    {
+      command: "bun dev",
+      url: "http://localhost:3000",
+      env: {
+        CAT_API_URL: "http://127.0.0.1:3101/v1/images/search",
+      },
+      reuseExistingServer: false,
+    },
+  ],
 });
